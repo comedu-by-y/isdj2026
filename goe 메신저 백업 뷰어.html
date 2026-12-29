@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GOE 메신저 백업 뷰어 - 쪽지/대화 통합 뷰어</title>
+
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+    <style>
+        :root {
+            --primary-color: #42627a; --primary-hover: #355064;
+            --secondary-color: #42627a; --success-color: #42627a; --success-hover: #355064;
+            --card-bg: #ffffff; --text-main: #333333; --text-muted: #888888;
+            --border-color: #e5e7eb; --input-bg: #f9fafb; --modal-bg: #f3f4f6;
+            
+            /* 메신저 채팅방 테마 색상 */
+            --chat-bg: #A6B8CB; 
+            --chat-header: #8878F3;
+            --bubble-me: #FFF2AE; 
+            --bubble-other: #FDE8D0; 
+        }
+        * { box-sizing: border-box; font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; margin: 0; padding: 0; }
+        body { background-color: #F5F5F5; color: var(--text-main); min-height: 100vh; padding: 20px 40px; display: flex; flex-direction: column; gap: 20px; }
+        .card { background: var(--card-bg); border-radius: 16px; padding: 24px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05); }
+        h2, h3, h4 { font-weight: 600; margin-bottom: 12px; }
+        
+        .security-banner { background-color: #eef4f8; border: 1px solid #d0e1ec; color: #2c4a60; padding: 12px 18px; border-radius: 10px; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+
+        .header-section { display: flex; justify-content: flex-start; align-items: center; gap: 16px; flex-wrap: wrap; }
+        .btn { padding: 12px 20px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: all 0.2s; color: white; text-decoration: none; }
+        .btn-upload { background: var(--primary-color); } .btn-upload:hover { background: var(--primary-hover); }
+        .btn-folder { background: #ffffff; color: #333; border: 1px solid var(--border-color); } .btn-folder:hover { background: #f0f0f0; }
+        .btn-backup { background: var(--secondary-color); } .btn-backup:hover { filter: brightness(0.9); }
+        .btn-export { background: var(--success-color); padding: 8px 16px;} .btn-export:hover { background: var(--success-hover); }
+        #csvFileInput, #attachmentFolderInput { display: none; }
+
+        .search-section { display: flex; flex-direction: column; gap: 20px; }
+        
+        /* 모드 전환 탭 스타일 */
+        .mode-tabs { display: flex; gap: 10px; border-bottom: 2px solid var(--border-color); padding-bottom: 15px; }
+        .mode-btn { background: transparent; color: #888; border: none; font-size: 16px; font-weight: 700; padding: 8px 16px; cursor: pointer; border-radius: 8px; transition: all 0.2s; }
+        .mode-btn:hover { background: #f0f0f0; }
+        .mode-btn.active { background: var(--primary-color); color: white; }
+
+        .global-search { width: 100%; padding: 14px 20px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 15px; background: var(--input-bg); }
+        .filter-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; }
+        .filter-header .title { font-weight: 600; color: var(--primary-color); }
+        .filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; background: var(--input-bg); padding: 20px; border-radius: 12px; }
+        .filter-item { display: flex; flex-direction: column; gap: 8px; }
+        .filter-item label { font-size: 13px; font-weight: 600; color: #555; }
+        .filter-item input, .filter-item select { padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 14px; background: white; outline: none; }
+        .date-range { display: flex; align-items: center; gap: 8px; } .date-range input { flex: 1; }
+        
+        .search-action-area { grid-column: 1 / -1; display: flex; justify-content: center; margin-top: 10px; }
+        .btn-search { background-color: var(--primary-color); padding: 14px 40px; font-size: 16px; width: 100%; max-width: 300px; justify-content: center; box-shadow: 0 4px 12px rgba(66, 98, 122, 0.25); }
+        .btn-search:hover { background-color: var(--primary-hover); }
+
+        .result-section { display: flex; flex-direction: column; gap: 16px; flex-grow: 1; }
+        .result-header { display: flex; justify-content: space-between; align-items: center; }
+        .result-count { font-size: 18px; font-weight: bold; }
+        .result-count span { color: var(--secondary-color); background: rgba(66, 98, 122, 0.1); padding: 2px 8px; border-radius: 12px; font-size: 14px; margin-left: 8px; }
+        .table-container { max-height: 500px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; font-size: 15px; text-align: left; }
+        thead { position: sticky; top: 0; background: #f1f5f9; z-index: 1; }
+        th, td { padding: 12px 16px; border-bottom: 1px solid var(--border-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+        th { font-weight: 600; color: #444; }
+        tbody tr { cursor: pointer; transition: background 0.2s; }
+        tbody tr:hover { background: #f0f4f8; }
+        .empty-state { text-align: center; padding: 40px; color: var(--text-muted); cursor: default !important; }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.5); display: flex; justify-content: center; align-items: center; z-index: 1000; opacity: 0; pointer-events: none; transition: opacity 0.2s ease-in-out; }
+        .modal-overlay.show { opacity: 1; pointer-events: auto; }
+        .modal-container { background: var(--modal-bg); border-radius: 12px; width: 650px; max-width: 90%; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); border: 1px solid #ddd; }
+        
+        /* 공통 모달 내부 스타일 */
+        .modal-header { padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); background: #fff; border-top-left-radius: 12px; border-top-right-radius: 12px;}
+        .modal-header h3 { margin: 0; font-size: 18px; color: #333; display: flex; align-items: center; gap: 8px; }
+        .close-btn { background: none; border: none; font-size: 20px; color: #888; cursor: pointer; }
+        .modal-body { padding: 0 24px 24px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; background: var(--modal-bg); }
+        .info-grid { display: grid; grid-template-columns: 80px 1fr; gap: 12px 16px; align-items: center; font-size: 14px; border-top: 1px solid #e5e7eb; padding-top: 16px; }
+        .info-label { font-weight: 700; color: #555; }
+        .info-pill { background-color: #d1d5db; color: #333; padding: 6px 12px; border-radius: 20px; display: inline-block; word-break: break-all; }
+        .info-pill.collapsible-text { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; }
+        .info-pill.collapsible-text.expanded { -webkit-line-clamp: unset; }
+        .info-text { color: #444; font-weight: 500; }
+        .btn-download { background-color: white; border: 1px solid #bbb; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 600; transition: all 0.2s; }
+        .btn-download:hover { background-color: #f0f0f0; }
+        .content-box { background: #fff; border-radius: 8px; padding: 24px; border-left: 5px solid #666a73; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-top: 10px; position: relative; }
+        .content-box-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; border-bottom: 2px solid #ddd; padding-bottom: 12px; }
+        .content-title { font-weight: 700; font-size: 18px; color: #333; display: flex; align-items: center; gap: 6px; }
+        .content-body { font-size: 16px; line-height: 1.6; color: #444; white-space: pre-wrap; word-break: break-all; }
+        .modal-footer { padding: 16px 24px; border-top: 1px solid #ccc; display: flex; justify-content: flex-end; background: #e8e9ec; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+        .btn-close-modal { background: #fff; color: #333; border: 1px solid #ccc; font-weight: 700; padding: 10px 24px; border-radius: 8px; cursor: pointer; }
+        .btn-close-modal:hover { background: #f0f0f0; }
+
+        /* 본문 글꼴 크기 조절 컨트롤 */
+        .font-size-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .font-size-btn { width: 26px; height: 26px; border: 1px solid #ccc; background: #fff; border-radius: 6px; font-size: 14px; font-weight: 700; color: #444; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.15s; }
+        .font-size-btn:hover { background: #f0f0f0; }
+        .font-size-label { font-size: 12px; color: #666; font-weight: 600; min-width: 34px; text-align: center; }
+
+        /* 채팅 전용 모달 및 말풍선 스타일 */
+        #chatRoomModal .modal-container { background-color: var(--chat-bg); border: none; border-radius: 12px; overflow: hidden; width: 500px; height: 80vh; padding: 0; }
+        #chatRoomModal .modal-header { background: var(--chat-header); border-bottom: none; padding: 16px; border-radius:0;}
+        #chatRoomModal .modal-header h3 { color: white; font-weight: 600; font-size: 18px; }
+        #chatRoomModal .close-btn { color: white; opacity: 0.8; }
+        #chatRoomModal .close-btn:hover { opacity: 1; }
+        
+        .chat-scroll-area { padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: var(--chat-bg); }
+        .chat-wrapper { display: flex; width: 100%; margin-bottom: 8px; }
+        .chat-wrapper.is-other { justify-content: flex-start; }
+        .chat-wrapper.is-me { justify-content: flex-end; }
+        
+        .chat-profile-col { width: 44px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+        .chat-profile-pic { width: 38px; height: 38px; background: #e1e1e1 url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23999"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>') center/cover; border-radius: 14px; margin-top: 4px; }
+        
+        .chat-content-col { display: flex; flex-direction: column; max-width: 75%; }
+        .chat-content-col.me-col { align-items: flex-end; }
+        
+        .chat-sender-name { font-size: 13px; color: #444; margin-bottom: 4px; font-weight: 700; margin-left: 4px;}
+        
+        .chat-bubble-row { display: flex; align-items: flex-end; gap: 6px; }
+        .chat-bubble-row.me-row { flex-direction: row; }
+        
+        .chat-bubble { padding: 10px 14px; border-radius: 12px; font-size: 16px; line-height: 1.5; color: #222; box-shadow: 0 1px 2px rgba(0,0,0,0.05); word-break: break-all; }
+        .other-bubble { background: var(--bubble-other); border-top-left-radius: 2px; color: #51361b; font-weight: 500; }
+        .me-bubble { background: var(--bubble-me); border-top-right-radius: 2px; color: #4e4000; font-weight: 500; } 
+        .attachment-bubble { cursor: pointer; color: #444; font-weight: 600; text-decoration: underline; background: rgba(255,255,255,0.9); border: 1px dashed #aaa; }
+        
+        .chat-time { font-size: 11px; color: #666; white-space: nowrap; margin-bottom: 2px; font-weight: 500;}
+        
+        .chat-date-divider { align-self: center; background: rgba(0,0,0,0.15); color: white; font-size: 12px; padding: 4px 14px; border-radius: 16px; margin: 16px 0; }
+
+        /* 쪽지 상세 팝업창 크기 조절 기능 */
+        #detailModal .modal-container {
+            resize: both;          /* 가로·세로 모두 크기 조절 가능 */
+            overflow: hidden;      /* resize 속성 적용을 위해 필수 */
+            min-width: 420px;      /* 너무 작아지지 않도록 최소 너비 제한 */
+            min-height: 400px;     /* 최소 높이 제한 */
+            max-width: 95vw;       /* 화면을 벗어나지 않도록 최대 너비 제한 */
+            max-height: 95vh;      /* 최대 높이 제한 */
+        }
+
+        #detailModal .modal-body {
+            flex: 1;               /* 창을 늘릴 때 본문 영역이 자연스럽게 같이 커짐 */
+        }
+    </style>
+</head>
+<body>
+
+    <div class="security-banner">
+        🔒 보안 안내: 불러온 파일은 외부 서버로 전송되지 않으며, 현재 사용 중인 PC의 브라우저 안에서만 안전하게 처리됩니다. (창을 닫으면 데이터가 즉시 삭제됩니다.)
+    </div>
+
+    <div class="card header-section">
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; width: 100%;">
+            <span style="font-size: 13px; font-weight: 600; color: #555;">파일 인코딩:</span>
+            <select id="csvEncoding" style="padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 14px; background: white; outline: none;">
+                <option value="euc-kr">EUC-KR (업무 시스템/엑셀용)</option>
+                <option value="utf-8">UTF-8 (기본)</option>
+            </select>
+
+            <button class="btn btn-upload" onclick="document.getElementById('csvFileInput').click()">
+                CSV 파일 불러오기
+            </button>
+            <button class="btn btn-folder" onclick="document.getElementById('attachmentFolderInput').click()">
+                첨부파일 폴더 연결
+            </button>
+
+            <input type="file" id="csvFileInput" accept=".csv" multiple onchange="handleFileUpload(event)">
+            <input type="file" id="attachmentFolderInput" webkitdirectory directory multiple onchange="handleFolderSelection(event)">
+            
+            <button class="btn btn-backup" onclick="openHelpModal()">
+                사용 방법
+            </button>
+
+            <!-- 채팅 모드에서 우측 정렬을 위한 '내 이름 설정' 영역 -->
+            <div id="filterMyName" style="display: none; align-items: center; gap: 8px; margin-left: 8px; padding-left: 16px; border-left: 1px solid var(--border-color);">
+                <span style="font-size: 13px; font-weight: 600; color: var(--primary-color); white-space: nowrap;">내 이름(우측 정렬):</span>
+                <input type="text" id="myNameInput" placeholder="교사 이름 (예: 홍길동)" style="padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 14px; width: 160px; outline: none;" onkeypress="if(event.key === 'Enter') applyMyName()">
+                <button class="btn" style="background: var(--primary-color); padding: 10px 16px;" onclick="applyMyName()">적용</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card search-section">
+        
+        <div class="mode-tabs">
+            <button class="mode-btn active" id="btnModeMemo" onclick="switchMode('memo')">쪽지함 뷰어</button>
+            <button class="mode-btn" id="btnModeChat" onclick="switchMode('chat')">대화방(채팅) 뷰어</button>
+        </div>
+
+        <input type="text" id="globalSearch" class="global-search" placeholder="어떤 메시지를 찾으시나요? (통합 검색)">
+        
+        <div class="filter-header">
+            <span class="title">상세 필터</span>
+            <button class="btn" style="background:none; color:var(--text-muted); padding:0; font-size:12px;" onclick="resetFilters()">
+                필터 초기화
+            </button>
+        </div>
+
+        <div class="filter-grid">
+            <div class="filter-item" id="filterCategory">
+                <label>구분</label>
+                <select id="categoryFilter" onchange="applyFilters()">
+                    <option value="">전체 (받은 쪽지 + 보낸 쪽지)</option>
+                    <option value="받은">받은 쪽지</option>
+                    <option value="보낸">보낸 쪽지</option>
+                </select>
+            </div>
+
+            <div class="filter-item">
+                <label>기간 (년/월/일)</label>
+                <div class="date-range">
+                    <input type="date" id="startDate"><span>~</span><input type="date" id="endDate">
+                </div>
+            </div>
+
+            <div class="filter-item"><label id="labelTitleSearch">제목</label><input type="text" id="titleSearch" placeholder="키워드 입력..."></div>
+            <div class="filter-item"><label>발신인 (보낸사람)</label><input type="text" id="senderSearch" placeholder="보낸사람..."></div>
+            <div class="filter-item" id="filterReceiver"><label>수신인 (받는사람)</label><input type="text" id="receiverSearch" placeholder="받는사람..."></div>
+            <div class="filter-item"><label>내용 (메시지)</label><input type="text" id="contentSearch" placeholder="본문 내용 검색..."></div>
+            <div class="filter-item"><label>파일명</label><input type="text" id="fileSearch" placeholder="파일 이름..."></div>
+
+            <div class="search-action-area">
+                <button class="btn btn-search" onclick="applyFilters()">데이터 검색하기</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card result-section">
+        <div class="result-header">
+            <div class="result-count">검색 결과 <span id="resultCount">0건</span></div>
+            <button class="btn btn-export" onclick="exportToCSV()">엑셀(CSV) 내보내기</button>
+        </div>
+
+        <div class="table-container">
+            <table>
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody">
+                    <tr><td colspan="7" class="empty-state">CSV 파일을 불러오면 데이터가 표시됩니다.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="helpModal" class="modal-overlay" onclick="handleOverlayClick(event, 'helpModal')">
+        <div class="modal-container" style="width: 750px; max-width: 95%;">
+            <div class="modal-header">
+                <h3>사용 방법 안내</h3>
+                <button class="close-btn" onclick="closeModal('helpModal')">✕</button>
+            </div>
+            <div class="modal-body" style="padding: 30px; display: flex; flex-direction: column; gap: 32px;">
+                
+                <div style="display: flex; flex-direction: column; gap: 16px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span style="font-size: 42px; font-weight: 800; color: var(--secondary-color);">1.</span>
+                        <a href="https://www.goe.go.kr/goe/na/ntt/selectNttInfo.do?bbsId=1943&nttSn=2356854&mi=10151" target="_blank" rel="noopener noreferrer" class="btn btn-backup" style="font-size: 15px; padding: 12px 20px;">
+                            GOE메신저 백업 추출기 다운로드
+                        </a>
+                    </div>
+                    <div style="background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px 20px; display: flex; align-items: center; gap: 16px; font-weight: 600; color: var(--primary-color); flex-wrap: wrap;">
+                        <span>다운로드</span> <span style="color:#d1d5db;">→</span>
+                        <span>파일열기</span> <span style="color:#d1d5db;">→</span>
+                        <span>자동감지</span> <span style="color:#d1d5db;">→</span>
+                        <span>추출 기간 설정</span> <span style="color:#d1d5db;">→</span>
+                        <span>내보내기 (우측 하단)</span>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 16px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span style="font-size: 42px; font-weight: 800; color: var(--primary-color);">2.</span>
+                        <span style="font-size: 18px; font-weight: 700; color: var(--text-main);">추출된 데이터 뷰어에서 불러오기</span>
+                    </div>
+                    
+                    <div style="background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.02);">
+                        
+                        <div style="display: flex; flex-direction: column; gap: 10px;">
+                            <div style="font-weight: 700; font-size: 15px; background: var(--input-bg); padding: 8px 12px; border-radius: 6px; display: inline-block; align-self: flex-start;">
+                                문서 <span style="color:#aaa; margin: 0 4px;">></span> <span style="color: var(--secondary-color);">GOE메신저_Exports</span> <span style="color:#aaa; margin: 0 4px;">></span> GOE메신저_내보내기_xxx
+                            </div>
+                            <div style="color: var(--text-main); font-size: 14.5px; line-height: 1.6;">
+                                위 폴더 경로에서 <strong style="color:var(--primary-color);">"01_대화메시지_전체"</strong> 파일과 <strong style="color:var(--primary-color);">"03_쪽지함_전체"</strong> 파일을 찾아 상단의 <b style="background:#eef; padding:2px 6px; border-radius:4px;">[CSV 파일 불러오기]</b> 버튼을 눌러 열어주세요.
+                            </div>
+                        </div>
+
+                        <hr style="border: 0; border-top: 1px dashed #d1d5db;">
+
+                        <div style="display: flex; flex-direction: column; gap: 10px;">
+                            <div style="font-weight: 700; font-size: 15px; background: var(--input-bg); padding: 8px 12px; border-radius: 6px; display: inline-block; align-self: flex-start;">
+                                문서 <span style="color:#aaa; margin: 0 4px;">></span> GOE메신저 <span style="color:#aaa; margin: 0 4px;">></span> <span style="color: var(--primary-color);">Message</span>
+                            </div>
+                            <div style="color: var(--text-main); font-size: 14.5px; line-height: 1.6;">
+                                첨부파일도 연동하고 싶으시다면, 위 받은 파일폴더 전체를 상단의 <b style="background:#eef; padding:2px 6px; border-radius:4px;">[첨부파일 폴더 연결]</b> 버튼을 눌러 선택해주세요. 단, 컴퓨터에 저장해두지 않은 파일은 볼 수 없습니다. (첨부파일 폴더 연결은 보안상 창을 열 때마다 매번 해주셔야 합니다.)
+                            </div>
+                        </div>
+
+                        <hr style="border: 0; border-top: 1px dashed #d1d5db;">
+
+                        <div style="display: flex; flex-direction: column; gap: 10px;">
+                            <div style="color: var(--text-main); font-size: 14.5px; line-height: 1.6;">
+                                대화방(채팅) 뷰어에서 수신인과 발신인을 분리해서 보려면 <b style="background:#eef; padding:2px 6px; border-radius:4px;">[내 이름 (우측 정렬)]</b>란에 본인의 이름을 입력 후 <b style="background:#eef; padding:2px 6px; border-radius:4px;">[적용]</b> 버튼을 클릭해주세요.
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 16px;">
+                    
+                    <div style="background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.02);">
+                        
+                        <div style="display: flex; flex-direction: column; gap: 10px;">
+                
+                            <div style="color: var(--text-main); font-size: 14.5px; line-height: 1.6;">
+                                쪽지 클릭시 상세 내용을 확인할 수 있으며 글꼴 크기는 상단의 설정으로, 쪽지 화면은 우측 하단을 드래그하여 조절할 수 있습니다.
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+
+            </div>
+        </div>
+    </div>
+
+    <div id="detailModal" class="modal-overlay" onmousedown="handleOverlayClick(event, 'detailModal')">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h3><span id="modalCategory">구분 읽기</span></h3>
+                <button class="close-btn" onclick="closeModal('detailModal')">✕</button>
+            </div>
+            
+            <div class="modal-body" style="padding-top:24px;">
+                <div class="info-grid" style="border-top:none; padding-top:0;">
+                    <div class="info-label">보낸사람</div>
+                    <div><span class="info-pill" id="modalSender">-</span></div>
+                    
+                    <div class="info-label" style="align-self: flex-start; margin-top: 4px;">받는사람</div>
+                    <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px;">
+                        <span class="info-pill collapsible-text" id="modalReceiverText">-</span>
+                        <button id="toggleReceiverBtn" onclick="toggleReceiver()" style="padding:4px 8px; font-size:12px; background:white; border:1px solid #ccc; border-radius:4px; cursor:pointer; color:#666; display:none;">
+                            전체보기 ▾
+                        </button>
+                    </div>
+                    
+                    <div class="info-label">일시</div>
+                    <div class="info-text" id="modalDate">-</div>
+                    
+                    <div class="info-label">첨부파일</div>
+                    <div id="modalFileContainer" style="display: flex; align-items: center; gap: 8px;">-</div>
+                </div>
+
+                <div class="content-box">
+                    <div class="content-box-header">
+                        <div class="content-title"><span id="modalTitle">제목</span></div>
+                        <div class="font-size-controls">
+                            <button type="button" class="font-size-btn" onclick="changeMemoFontSize(-1)" title="글자 작게">-</button>
+                            <span class="font-size-label" id="memoFontSizeLabel">16px</span>
+                            <button type="button" class="font-size-btn" onclick="changeMemoFontSize(1)" title="글자 크게">+</button>
+                        </div>
+                    </div>
+                    <div class="content-body" id="modalContent">내용이 표시됩니다.</div>
+                </div>
+            </div>
+            <div class="modal-footer"><button class="btn-close-modal" onclick="closeModal('detailModal')">닫기</button></div>
+        </div>
+    </div>
+
+    <div id="chatRoomModal" class="modal-overlay" onmousedown="handleOverlayClick(event, 'chatRoomModal')">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h3 id="chatRoomTitle">대화방명</h3>
+                <button class="close-btn" onclick="closeModal('chatRoomModal')">✕</button>
+            </div>
+            
+            <div class="modal-body chat-scroll-area" id="chatRoomBody"></div>
+        </div>
+    </div>
+
+    <script>
+        let rawData = [];      
+        let filteredData = []; 
+        let globalIdCounter = 0; 
+        
+        let currentMode = 'memo'; 
+        let currentOpenModalId = null; 
+        let currentChatRoomName = null;
+        let attachmentMap = new Map();
+        let globalMyName = ""; 
+        let currentMemoFontSize = 16;
+
+        window.onload = () => { 
+            renderTableHeader(); 
+        };
+
+        /* --- 쪽지 본문 글꼴 크기 조절 --- */
+        function changeMemoFontSize(delta) {
+            currentMemoFontSize = Math.min(30, Math.max(12, currentMemoFontSize + delta));
+            document.getElementById('modalContent').style.fontSize = `${currentMemoFontSize}px`;
+            document.getElementById('memoFontSizeLabel').textContent = `${currentMemoFontSize}px`;
+        }
+
+        /* --- 자체 내장 오프라인 CSV 파서 (RFC 4180 호환) --- */
+        function parseCSVText(text) {
+            const rows = [];
+            let currentRow = [];
+            let currentField = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                const nextChar = text[i + 1];
+
+                if (inQuotes) {
+                    if (char === '"') {
+                        if (nextChar === '"') {
+                            currentField += '"';
+                            i++;
+                        } else {
+                            inQuotes = false;
+                        }
+                    } else {
+                        currentField += char;
+                    }
+                } else {
+                    if (char === '"') {
+                        inQuotes = true;
+                    } else if (char === ',') {
+                        currentRow.push(currentField);
+                        currentField = '';
+                    } else if (char === '\r' && nextChar === '\n') {
+                        currentRow.push(currentField);
+                        rows.push(currentRow);
+                        currentRow = [];
+                        currentField = '';
+                        i++;
+                    } else if (char === '\n' || char === '\r') {
+                        currentRow.push(currentField);
+                        rows.push(currentRow);
+                        currentRow = [];
+                        currentField = '';
+                    } else {
+                        currentField += char;
+                    }
+                }
+            }
+            if (currentField !== '' || currentRow.length > 0) {
+                currentRow.push(currentField);
+                rows.push(currentRow);
+            }
+
+            const nonEmptyRows = rows.filter(r => r.some(cell => cell.trim() !== ''));
+            if (nonEmptyRows.length === 0) return { fields: [], data: [] };
+
+            const rawHeaders = nonEmptyRows[0];
+            const fields = rawHeaders.map(header => {
+                let clean = header.trim().replace(/^\uFEFF/, "").replace(/['"]/g, "");
+                if (clean === "발신인" || clean === "보내는사람") return "보낸사람";
+                if (clean === "수신인" || clean === "받는사람") return "받는사람";
+                if (clean === "제목/방명" || clean === "대화방명") return "제목";
+                if (clean === "메시지") return "내용";
+                return clean;
+            });
+
+            const data = [];
+            for (let i = 1; i < nonEmptyRows.length; i++) {
+                const rowObj = {};
+                const rowValues = nonEmptyRows[i];
+                for (let j = 0; j < fields.length; j++) {
+                    rowObj[fields[j]] = rowValues[j] !== undefined ? rowValues[j] : '';
+                }
+                data.push(rowObj);
+            }
+
+            return { fields, data };
+        }
+
+        /* --- 자체 내장 오프라인 CSV 생성기 --- */
+        function unparseCSV(dataArray) {
+            if (!dataArray || dataArray.length === 0) return '';
+            const headers = Object.keys(dataArray[0]);
+            const escapeCell = (val) => {
+                const str = val === null || val === undefined ? '' : String(val);
+                if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
+                    return `"${str.replace(/"/g, '""')}"`;
+                }
+                return str;
+            };
+            const headerLine = headers.map(escapeCell).join(',');
+            const bodyLines = dataArray.map(row => headers.map(h => escapeCell(row[h])).join(','));
+            return [headerLine, ...bodyLines].join('\r\n');
+        }
+
+        function switchMode(mode) {
+            currentMode = mode;
+            
+            document.getElementById('btnModeMemo').classList.toggle('active', mode === 'memo');
+            document.getElementById('btnModeChat').classList.toggle('active', mode === 'chat');
+            
+            document.getElementById('filterCategory').style.display = mode === 'memo' ? 'flex' : 'none';
+            document.getElementById('filterReceiver').style.display = mode === 'memo' ? 'flex' : 'none';
+            document.getElementById('filterMyName').style.display = mode === 'chat' ? 'flex' : 'none';
+            document.getElementById('labelTitleSearch').textContent = mode === 'memo' ? '제목' : '대화방명';
+
+            renderTableHeader();
+            applyFilters();
+        }
+
+        function applyMyName() {
+            const inputVal = document.getElementById('myNameInput').value.trim();
+            globalMyName = inputVal;
+            
+            if (globalMyName) {
+                alert(`내 이름이 '${globalMyName}'(으)로 설정되었습니다.\n해당 이름으로 발송된 메시지는 채팅방 우측에 표시됩니다.`);
+            } else {
+                alert(`내 이름 설정이 해제되었습니다.\n모든 메시지가 좌측에 표시됩니다.`);
+            }
+            
+            renderChatRoomIfOpen();
+        }
+
+        function renderTableHeader() {
+            const thead = document.getElementById('tableHead');
+            if (currentMode === 'memo') {
+                thead.innerHTML = `
+                    <tr>
+                        <th>구분</th><th>일시</th><th>보낸사람</th><th>받는사람</th><th>제목</th><th>내용</th><th>첨부파일</th>
+                    </tr>
+                `;
+            } else {
+                thead.innerHTML = `
+                    <tr>
+                        <th>일시</th><th>대화방명</th><th>보낸사람</th><th>메시지(내용)</th><th>첨부파일</th>
+                    </tr>
+                `;
+            }
+        }
+
+        function handleFolderSelection(event) {
+            const files = event.target.files;
+            if (!files || files.length === 0) return;
+
+            attachmentMap.clear(); 
+            let count = 0;
+            
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                attachmentMap.set(file.name, file);
+                count++;
+            }
+            
+            alert(`총 ${count}개의 첨부파일이 연결되었습니다.\n이제 팝업창에서 이름이 일치하는 첨부파일을 다운로드할 수 있습니다.`);
+            event.target.value = ''; 
+        }
+
+        function downloadAttachment(csvFileName) {
+            if (attachmentMap.size === 0) {
+                alert("연결된 첨부파일 폴더가 없습니다. 상단의 '첨부파일 폴더 연결' 버튼을 먼저 눌러주세요.");
+                return;
+            }
+
+            const searchTarget = csvFileName.trim().toLowerCase();
+            let matchedFile = attachmentMap.get(csvFileName.trim());
+
+            if (!matchedFile) {
+                for (let [actualFileName, fileObj] of attachmentMap.entries()) {
+                    const actualNameLower = actualFileName.toLowerCase();
+                    if (actualNameLower.includes(searchTarget) || searchTarget.includes(actualNameLower.split('.')[0])) {
+                        matchedFile = fileObj;
+                        break;
+                    }
+                }
+            }
+
+            if (!matchedFile) {
+                alert(`연결된 폴더에서 '${csvFileName}' 파일(또는 유사한 이름)을 찾을 수 없습니다.`);
+                return;
+            }
+
+            const url = URL.createObjectURL(matchedFile);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = matchedFile.name; 
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function handleFileUpload(event) {
+            const files = event.target.files;
+            if (!files || files.length === 0) return;
+
+            const selectedEncoding = document.getElementById('csvEncoding').value;
+            let filesParsed = 0;
+            let tempRawData = [...rawData];
+            let hasNewChatData = false;
+
+            for (let i = 0; i < files.length; i++) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const results = parseCSVText(e.target.result);
+                        const isChatType = !results.fields.includes('받는사람');
+                        if (isChatType) hasNewChatData = true;
+
+                        const parsedRows = results.data.map(row => {
+                            return { ...row, _id: globalIdCounter++, _dataType: isChatType ? 'chat' : 'memo' };
+                        });
+                        
+                        tempRawData = tempRawData.concat(parsedRows);
+                    } catch (err) {
+                        alert(`파일을 읽는 중 오류가 발생했습니다: ` + err.message);
+                    } finally {
+                        filesParsed++;
+                        if (filesParsed === files.length) {
+                            rawData = tempRawData;
+                            if (rawData.length > 0) {
+                                alert(`총 ${rawData.length}건의 데이터를 불러왔습니다.`);
+                                if (hasNewChatData && currentMode !== 'chat') {
+                                    switchMode('chat');
+                                } else {
+                                    applyFilters();
+                                }
+                            } else {
+                                alert('데이터를 찾을 수 없습니다. 인코딩 설정(EUC-KR / UTF-8)을 변경하여 다시 불러와 보세요.');
+                            }
+                            event.target.value = '';
+                        }
+                    }
+                };
+                reader.onerror = function() {
+                    alert('파일을 읽는 중 오류가 발생했습니다.');
+                    filesParsed++;
+                    if (filesParsed === files.length) {
+                        rawData = tempRawData;
+                        applyFilters();
+                        event.target.value = '';
+                    }
+                };
+                reader.readAsText(files[i], selectedEncoding);
+            }
+        }
+
+        function applyFilters() {
+            if (rawData.length === 0) { 
+                document.getElementById('tableBody').innerHTML = `<tr><td colspan="7" class="empty-state">CSV 파일을 불러오면 데이터가 표시됩니다.</td></tr>`;
+                document.getElementById('resultCount').textContent = `0건`;
+                return; 
+            }
+
+            const globalQuery = document.getElementById('globalSearch').value.toLowerCase();
+            const categoryQuery = document.getElementById('categoryFilter').value;
+            const titleQuery = document.getElementById('titleSearch').value.toLowerCase();
+            const senderQuery = document.getElementById('senderSearch').value.toLowerCase();
+            const receiverQuery = document.getElementById('receiverSearch').value.toLowerCase();
+            const contentQuery = document.getElementById('contentSearch').value.toLowerCase();
+            const fileQuery = document.getElementById('fileSearch').value.toLowerCase();
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+
+            filteredData = rawData.filter(row => {
+                if (row._dataType !== currentMode) return false;
+
+                if (currentMode === 'memo' && categoryQuery) {
+                    const rowCat = String(row['구분'] || '');
+                    if (!rowCat.includes(categoryQuery)) return false;
+                }
+
+                const rowDate = (row['일시'] || '').substring(0, 10);
+                if (startDate && rowDate < startDate) return false;
+                if (endDate && rowDate > endDate) return false;
+
+                if (titleQuery && !String(row['제목'] || '').toLowerCase().includes(titleQuery)) return false;
+                if (senderQuery && !String(row['보낸사람'] || '').toLowerCase().includes(senderQuery)) return false;
+                if (currentMode === 'memo' && receiverQuery && !String(row['받는사람'] || '').toLowerCase().includes(receiverQuery)) return false;
+                if (contentQuery && !String(row['내용'] || '').toLowerCase().includes(contentQuery)) return false;
+                if (fileQuery && !String(row['첨부파일'] || '').toLowerCase().includes(fileQuery)) return false;
+
+                if (globalQuery) {
+                    const allValues = Object.values(row).join(' ').toLowerCase();
+                    if (!allValues.includes(globalQuery)) return false;
+                }
+                return true;
+            });
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            const countSpan = document.getElementById('resultCount');
+            
+            tbody.innerHTML = '';
+            countSpan.textContent = `${filteredData.length}건`;
+
+            if (filteredData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="empty-state">검색 조건에 맞는 데이터가 없습니다.</td></tr>`;
+                return;
+            }
+
+            filteredData.forEach(row => {
+                const tr = document.createElement('tr');
+
+                if (currentMode === 'memo') {
+                    tr.onclick = () => openMemoModal(row._id);
+                    tr.innerHTML = `
+                        <td>${escapeHTML(row['구분'] || '-')}</td>
+                        <td>${escapeHTML(row['일시'] || '-')}</td>
+                        <td>${escapeHTML(row['보낸사람'] || '-')}</td>
+                        <td>${escapeHTML(row['받는사람'] || '-')}</td>
+                        <td>${escapeHTML(row['제목'] || '-')}</td>
+                        <td title="${escapeHTML(row['내용'] || '')}">${escapeHTML(row['내용'] || '-')}</td>
+                        <td>${escapeHTML(row['첨부파일'] || '-')}</td>
+                    `;
+                } else {
+                    tr.onclick = () => openChatModal(row['제목']);
+                    tr.innerHTML = `
+                        <td>${escapeHTML(row['일시'] || '-')}</td>
+                        <td>${escapeHTML(row['제목'] || '-')}</td>
+                        <td>${escapeHTML(row['보낸사람'] || '-')}</td>
+                        <td title="${escapeHTML(row['내용'] || '')}">${escapeHTML(row['내용'] || '-')}</td>
+                        <td>${escapeHTML(row['첨부파일'] || '-')}</td>
+                    `;
+                }
+                tbody.appendChild(tr);
+            });
+        }
+
+        function openHelpModal() {
+            document.getElementById('helpModal').classList.add('show');
+        }
+
+        function openMemoModal(id) {
+            const rowData = rawData.find(r => r._id === id);
+            if (!rowData) return;
+            currentOpenModalId = id; 
+
+            document.getElementById('modalCategory').textContent = rowData['구분'] ? `${rowData['구분']} 읽기` : '상세 내용 읽기';
+            document.getElementById('modalSender').textContent = rowData['보낸사람'] || '-';
+            document.getElementById('modalDate').textContent = rowData['일시'] || '-';
+            document.getElementById('modalTitle').textContent = rowData['제목'] || '-';
+            document.getElementById('modalContent').innerHTML = makeHyperlink(escapeHTML(rowData['내용'] || '-'));
+
+            const receiverText = rowData['받는사람'] || '-';
+            const modalReceiverText = document.getElementById('modalReceiverText');
+            const toggleReceiverBtn = document.getElementById('toggleReceiverBtn');
+            
+            modalReceiverText.textContent = receiverText;
+            modalReceiverText.classList.remove('expanded'); 
+            
+            if (receiverText.length > 30 || receiverText.includes(',')) {
+                toggleReceiverBtn.style.display = 'inline-block';
+                toggleReceiverBtn.textContent = '전체보기 ▾';
+            } else {
+                toggleReceiverBtn.style.display = 'none';
+            }
+
+            const fileContainer = document.getElementById('modalFileContainer');
+            fileContainer.innerHTML = ''; 
+            
+            const fileName = (rowData['첨부파일'] || '').trim();
+            if (!fileName || fileName === '없음') {
+                const emptySpan = document.createElement('span');
+                emptySpan.className = 'info-text';
+                emptySpan.textContent = '없음';
+                fileContainer.appendChild(emptySpan);
+            } else {
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'info-text';
+                nameSpan.textContent = fileName;
+                
+                const dlBtn = document.createElement('button');
+                dlBtn.className = 'btn-download';
+                dlBtn.textContent = '다운로드';
+                dlBtn.addEventListener('click', () => downloadAttachment(fileName)); 
+                
+                fileContainer.appendChild(nameSpan);
+                fileContainer.appendChild(dlBtn);
+            }
+
+            document.getElementById('detailModal').classList.add('show');
+        }
+
+        function toggleReceiver() {
+            const textEl = document.getElementById('modalReceiverText');
+            const btn = document.getElementById('toggleReceiverBtn');
+            if (textEl.classList.contains('expanded')) {
+                textEl.classList.remove('expanded'); btn.textContent = '전체보기 ▾';
+            } else {
+                textEl.classList.add('expanded'); btn.textContent = '접기 ▴';
+            }
+        }
+
+        function openChatModal(roomTitle) {
+            currentChatRoomName = roomTitle;
+            document.getElementById('chatRoomTitle').textContent = roomTitle || '이름 없는 대화방';
+            renderChatRoomIfOpen();
+            document.getElementById('chatRoomModal').classList.add('show');
+        }
+
+        function renderChatRoomIfOpen() {
+            if (!currentChatRoomName) return;
+            const chatBody = document.getElementById('chatRoomBody');
+            chatBody.innerHTML = '';
+
+            const roomMessages = rawData.filter(r => r._dataType === 'chat' && r['제목'] === currentChatRoomName);
+            roomMessages.sort((a, b) => new Date(a['일시']) - new Date(b['일시']));
+
+            let lastSender = null;
+            let lastDate = null;
+
+            roomMessages.forEach(msg => {
+                const sender = msg['보낸사람'] || '알 수 없음';
+                const dateStr = msg['일시'] ? msg['일시'].substring(0, 10) : '';
+                const timeStr = msg['일시'] ? msg['일시'].substring(11, 16) : ''; 
+
+                if (dateStr !== lastDate) {
+                    const dateDiv = document.createElement('div');
+                    dateDiv.className = 'chat-date-divider';
+                    dateDiv.textContent = dateStr;
+                    chatBody.appendChild(dateDiv);
+                    lastDate = dateStr;
+                }
+
+                const isMe = globalMyName && sender.includes(globalMyName);
+                const showProfile = !isMe && (sender !== lastSender);
+
+                const wrapper = document.createElement('div');
+                wrapper.className = `chat-wrapper ${isMe ? 'is-me' : 'is-other'}`;
+
+                let html = '';
+                const hasAttachment = msg['첨부파일'] && msg['첨부파일'].trim() !== '';
+                
+                if (!isMe) {
+                    html += `<div class="chat-profile-col">`;
+                    if (showProfile) html += `<div class="chat-profile-pic"></div>`;
+                    html += `</div>`;
+                    
+                    html += `<div class="chat-content-col">`;
+                    if (showProfile) html += `<div class="chat-sender-name">${escapeHTML(sender)}</div>`;
+                    
+                    html += `<div class="chat-bubble-row">
+                                <div class="chat-bubble other-bubble">${makeHyperlink(escapeHTML(msg['내용']).replace(/\n/g, '<br>'))}</div>
+                                <div class="chat-time">${escapeHTML(timeStr)}</div>
+                             </div>`;
+                    
+                    if (hasAttachment) {
+                        html += `<div class="chat-bubble-row" style="margin-top:4px;">
+                                    <div class="chat-bubble other-bubble attachment-bubble">
+                                        📎 ${escapeHTML(msg['첨부파일'])}
+                                    </div>
+                                    <div class="chat-time">${escapeHTML(timeStr)}</div>
+                                 </div>`;
+                    }
+                    html += `</div>`;
+                } else {
+                    html += `<div class="chat-content-col me-col">`;
+                    html += `<div class="chat-bubble-row me-row">
+                                <div class="chat-time">${escapeHTML(timeStr)}</div>
+                                <div class="chat-bubble me-bubble">${makeHyperlink(escapeHTML(msg['내용']).replace(/\n/g, '<br>'))}</div>
+                             </div>`;
+                             
+                    if (hasAttachment) {
+                        html += `<div class="chat-bubble-row me-row" style="margin-top:4px;">
+                                    <div class="chat-time">${escapeHTML(timeStr)}</div>
+                                    <div class="chat-bubble me-bubble attachment-bubble">
+                                        📎 ${escapeHTML(msg['첨부파일'])}
+                                    </div>
+                                 </div>`;
+                    }
+                    html += `</div>`;
+                }
+
+                wrapper.innerHTML = html;
+
+                // 안전한 이벤트 리스너 연결 (DOM XSS 방지)
+                if (hasAttachment) {
+                    const attachEl = wrapper.querySelector('.attachment-bubble');
+                    if (attachEl) {
+                        attachEl.addEventListener('click', () => downloadAttachment(msg['첨부파일']));
+                    }
+                }
+
+                chatBody.appendChild(wrapper);
+                lastSender = sender;
+            });
+
+            setTimeout(() => {
+                chatBody.scrollTop = chatBody.scrollHeight;
+            }, 10);
+        }
+
+        function closeModal(modalId) { 
+            document.getElementById(modalId).classList.remove('show'); 
+            if(modalId === 'detailModal') currentOpenModalId = null;
+            if(modalId === 'chatRoomModal') currentChatRoomName = null;
+        }
+        
+        function handleOverlayClick(event, modalId) { 
+            if (event.target.id === modalId) { closeModal(modalId); } 
+        }
+
+        function resetFilters() {
+            document.querySelectorAll('input[type="text"]:not(#myNameInput), input[type="date"]').forEach(input => input.value = '');
+            document.getElementById('categoryFilter').value = '';
+            applyFilters();
+        }
+
+        function exportToCSV() {
+            if (filteredData.length === 0) { alert('내보낼 데이터가 없습니다.'); return; }
+            const exportData = filteredData.map(row => {
+                if (currentMode === 'memo') {
+                    return { '일시': row['일시'], '구분': row['구분'], '보낸사람': row['보낸사람'], '받는사람': row['받는사람'], '제목': row['제목'], '내용': row['내용'], '첨부파일': row['첨부파일'] };
+                } else {
+                    return { '일시': row['일시'], '대화방명': row['제목'], '보낸사람': row['보낸사람'], '메시지': row['내용'], '첨부파일': row['첨부파일'] };
+                }
+            });
+            const csv = unparseCSV(exportData);
+            const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `검색결과_추출_${new Date().getTime()}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function escapeHTML(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+        
+        function makeHyperlink(text) {
+            const urlRegex = /(https?:\/\/[^\s]+)/g;
+            return text.replace(urlRegex, function(url) {
+                return `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color: var(--primary-color); text-decoration: underline;">${url}</a>`;
+            });
+        }
+    </script>
+</body>
+</html>
